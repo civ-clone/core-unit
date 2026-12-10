@@ -49,6 +49,8 @@ Includes the following `Rule`s:
 - `Action` for controlling which `Action`s are available to the `Unit`.
 - `Activate` triggers actions when a `Unit` is `Unit.activate`d.
 - `Busy` for tracking if `DelayedAction`s are complete.
+- `CanEnter` (`[unit, to, from]` → `boolean`) for keeping units off a square whatever the ruleset says (see "Squares no
+  unit may enter" below).
 - `CannotSupportUnit` triggered when a `City` cannot support a `Unit` for whatever reason.
 - `CombatResolver` fights a battle (see "Combat" below).
 - `Created` when `Unit`s are created.
@@ -85,3 +87,28 @@ Each of the three uses the first answer that isn't `undefined`. A rule declines 
 returning `undefined`: every rule whose criteria match still runs, so only one should match (a second resolver would
 fight the battle again). A resolver must name the attacker and defender as winner and loser and leave the winner alive
 (damage below its `HitPoints`); `Attack` throws otherwise.
+
+## Squares no unit may enter
+
+`CanEnter` rules keep units off a square, for an add-on that needs a square no unit may stand on (a natural wonder,
+say) without knowing which ruleset it's added to. Every `CanEnter` rule whose criteria match must answer `true`: a
+single `false` keeps the unit out, and with none registered every square may be entered. Only the square entered is
+judged, so a unit that is already on such a square can still leave it.
+
+```ts
+ruleRegistry.register(
+  new CanEnter(
+    new Criterion((unit: Unit, to: Tile): boolean => isWonderSquare(to)),
+    new Effect((): boolean => false)
+  )
+);
+```
+
+`canEnter(unit, to, from, ruleRegistry)` asks them, and `canEnterCriterion(ruleRegistry)` is the same as a `Criterion`.
+Every `Action` rule whose action puts the unit on `to` (a move, a landing, boarding or leaving a transport, taking a
+city, a drop from the air) should include `canEnterCriterion`, and a path finder should ask `canEnter` of every square
+of a route, its end included, so that no route is planned through such a square. The rules are looked up when asked,
+not when the criterion is made, so a rule registered after the ruleset's still counts.
+
+Units can still be put on such a square by other means: a ruleset creating them there, or a player's fixed start
+square. To keep players from starting on one, see core-world-generator's `StartTileAllowed`.
