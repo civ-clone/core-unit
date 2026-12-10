@@ -93,7 +93,8 @@ fight the battle again). A resolver must name the attacker and defender as winne
 `CanEnter` rules keep units off a square, for an add-on that needs a square no unit may stand on (a natural wonder,
 say) without knowing which ruleset it's added to. Every `CanEnter` rule whose criteria match must answer `true`: a
 single `false` keeps the unit out, and with none registered every square may be entered. Only the square entered is
-judged, so a unit that is already on such a square can still leave it.
+judged, so a unit that is already on such a square can still leave it. Note that `false` keeps the unit out, the
+opposite of core-world-path's `Impassable`, so keep the test in the `Criterion` and answer a constant `false`:
 
 ```ts
 ruleRegistry.register(
@@ -108,7 +109,8 @@ ruleRegistry.register(
 Every `Action` rule whose action puts the unit on `to` (a move, a landing, boarding or leaving a transport, taking a
 city, a drop from the air) should include `canEnterCriterion`, and a path finder should ask `canEnter` of every square
 of a route, its end included, so that no route is planned through such a square. The rules are looked up when asked,
-not when the criterion is made, so a rule registered after the ruleset's still counts.
+not when the criterion is made, so a rule registered after the ruleset's still counts. Register `CanEnter` itself,
+not a subclass: registering a subclass's rule doesn't clear the registry's cached list of `CanEnter` rules.
 
 Units can still be put on such a square by other means: a ruleset creating them there, or a player's fixed start
 square. To keep players from starting on one, see core-world-generator's `StartTileAllowed`.

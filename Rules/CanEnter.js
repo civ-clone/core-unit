@@ -12,6 +12,10 @@ const Rule_1 = require("@civ-clone/core-rule/Rule");
  * A ruleset doesn't need one. It's for a square no unit may stand on whatever the ruleset says, such as a natural wonder
  * an add-on puts on the map: `new CanEnter(new Criterion(onWonder), new Effect(() => false))`. Every action that puts a
  * unit on `to` asks it (`canEnterCriterion`), and so do path finders, for every square of a route.
+ *
+ * `false` keeps the unit out: the opposite of core-world-path's `Impassable`, where `true` does. Register `CanEnter`
+ * itself, not a subclass: registering a subclass's rule doesn't clear the registry's cached list of `CanEnter` rules,
+ * so once that list has been asked for, the subclass's rule would never be.
  */
 class CanEnter extends Rule_1.default {
 }
@@ -19,7 +23,7 @@ exports.CanEnter = CanEnter;
 exports.default = CanEnter;
 /**
  * Whether every `CanEnter` rule whose criteria match lets `unit` enter `to` from `from`. `true` with none registered,
- * which is checked first, so a game without any pays one lookup of the registry's own cached list.
+ * which costs one lookup of the registry's own cached list. `from` given as `undefined` is the unit's own square.
  */
 const canEnter = (unit, to, from = unit.tile(), ruleRegistry = RuleRegistry_1.instance) => {
     const rules = ruleRegistry.get(CanEnter);
