@@ -146,7 +146,7 @@ describe('WorkRate', (): void => {
   };
 
   it('should take the turns given with no rule', (): void => {
-    [0, 1, 2, 3, 4, 5, 15].forEach((turns: number): void => {
+    [1, 2, 3, 4, 5, 15].forEach((turns: number): void => {
       expect(endTurn(new RuleRegistry(), turns)).to.equal(String(10 + turns));
     });
   });
@@ -206,5 +206,80 @@ describe('WorkRate', (): void => {
 
       expect(endTurn(ruleRegistry, 5)).to.equal('15');
     });
+  });
+});
+
+describe('DelayedAction work due on its own turn (civ-clone/web-renderer#1892)', (): void => {
+  const HANDLER = 'core-unit-test:finish';
+
+  const setUp = (rate?: number) => {
+    const ruleRegistry = new RuleRegistry(),
+      turn = new Turn(),
+      pendingEffects = new PendingEffectRegistry(),
+      unit = generateUnit(ruleRegistry, Engineers),
+      finished: [Unit, number][] = [];
+
+    if (rate !== undefined) {
+      ruleRegistry.register(new WorkRate(new Effect((): number => rate)));
+    }
+
+    pendingEffects.handler(HANDLER, (effect): void => {
+      finished.push([effect.target() as Unit, turn.value()]);
+    });
+
+    turn.set(10);
+    unit.setActive();
+
+    const action = new DelayedAction(
+      unit.tile(),
+      unit.tile(),
+      unit,
+      ruleRegistry,
+      turn,
+      pendingEffects
+    );
+
+    return { action, finished, pendingEffects, turn, unit };
+  };
+
+  it('should finish work of 0 turns there and then, leaving the unit free with no moves', (): void => {
+    const { action, finished, pendingEffects, unit } = setUp();
+
+    action.perform(0, HANDLER);
+
+    expect(finished.length).to.equal(1);
+    expect(finished[0][0] === unit).true;
+    expect(finished[0][1]).to.equal(10);
+    expect(pendingEffects.entries()).to.be.empty;
+    expect(unit.busy()).to.equal(null);
+    expect(unit.active()).false;
+    expect(unit.moves().value()).to.equal(0);
+  });
+
+  it('should finish at once work that comes to less than 0 turns', (): void => {
+    const { action, finished, pendingEffects, unit } = setUp(2);
+
+    action.perform(-1, HANDLER);
+
+    expect(finished.length).to.equal(1);
+    expect(pendingEffects.entries()).to.be.empty;
+    expect(unit.busy()).to.equal(null);
+  });
+
+  it('should still wait for work of 1 turn or more', (): void => {
+    const { action, finished, pendingEffects, turn, unit } = setUp(2);
+
+    action.perform(1, HANDLER);
+
+    expect(finished).to.be.empty;
+    expect(unit.busy()).to.not.equal(null);
+    expect(pendingEffects.entries().length).to.equal(1);
+
+    turn.increment();
+    unit.busy()!.process();
+
+    expect(finished.length).to.equal(1);
+    expect(finished[0][1]).to.equal(11);
+    expect(unit.busy()).to.equal(null);
   });
 });

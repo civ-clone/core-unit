@@ -39,6 +39,18 @@ export declare class DelayedAction extends Action implements IDelayedAction {
    * 5 turns' work takes 3, as a team that does twice the work a turn finishes
    * in the first turn its work reaches what is needed. With no answer, `turns`
    * is used as given.
+   *
+   * Work that comes to 0 turns is finished there and then, on the turn it is
+   * ordered, as Civilization II finishes an Engineer's road on flat land
+   * (`unit_do_terrain_work`, civ-clone/web-renderer#1892): its effect is
+   * discharged now and the unit is left with no `Busy` rule and no moves, so
+   * it is free again at the start of its next turn. `Moved` is not processed
+   * here: the action that calls this processes it, once, after `perform`.
+   * So does an action that passes 0 because no `MovementCost` rule answers
+   * (`moveCost || 0`), and an action that writes to its pending effect after
+   * `perform` (Pillage's target) finds it already discharged: neither happens
+   * in the rule sets today, where only Civilization II's Engineers' jobs come
+   * to 0.
    */
   perform(turns: number, handler: string, BusyRule?: typeof Busy): void;
 }
