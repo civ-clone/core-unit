@@ -256,13 +256,13 @@ describe('DelayedAction work due on its own turn (civ-clone/web-renderer#1892)',
     expect(unit.moves().value()).to.equal(0);
   });
 
-  it("should finish at once the work the unit's rate does in the turn it is ordered", (): void => {
-    const { action, finished, unit } = setUp(2);
+  it('should finish at once work that comes to less than 0 turns', (): void => {
+    const { action, finished, pendingEffects, unit } = setUp(2);
 
-    // As Civilization II's rules charge an Engineer's road on flat land: no work left after the order's turn.
-    action.perform(0, HANDLER);
+    action.perform(-1, HANDLER);
 
     expect(finished.length).to.equal(1);
+    expect(pendingEffects.entries()).to.be.empty;
     expect(unit.busy()).to.equal(null);
   });
 

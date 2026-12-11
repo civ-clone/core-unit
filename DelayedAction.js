@@ -41,6 +41,11 @@ class DelayedAction extends Action_1.Action {
      * discharged now and the unit is left with no `Busy` rule and no moves, so
      * it is free again at the start of its next turn. `Moved` is not processed
      * here: the action that calls this processes it, once, after `perform`.
+     * So does an action that passes 0 because no `MovementCost` rule answers
+     * (`moveCost || 0`), and an action that writes to its pending effect after
+     * `perform` (Pillage's target) finds it already discharged: neither happens
+     * in the rule sets today, where only Civilization II's Engineers' jobs come
+     * to 0.
      */
     perform(turns, handler, BusyRule = Busy_1.default) {
         const rate = this.ruleRegistry()
