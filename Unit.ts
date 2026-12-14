@@ -30,7 +30,7 @@ import { hasTrait, traitsOf } from './traits';
 import Player from '@civ-clone/core-player/Player';
 import VisibilityRule from './Rules/Visibility';
 import Yield from '@civ-clone/core-yield/Yield';
-import YieldRule from './Rules/Yield';
+import YieldRule, { applicableYieldRules } from './Rules/Yield';
 import { IDataObject } from '@civ-clone/core-data-object/DataObject';
 import keysChanged from '@civ-clone/core-registry/keysChanged';
 
@@ -372,9 +372,9 @@ export class Unit extends Buildable implements IUnit {
     const rules = this._ruleRegistry.get(YieldRule);
 
     yields.forEach((unitYield: Yield): void =>
-      rules
-        .filter((rule: YieldRule): boolean => rule.validate(this, unitYield))
-        .forEach((rule: YieldRule): any => rule.process(this, unitYield))
+      applicableYieldRules(rules, this, unitYield).forEach(
+        (rule: YieldRule): any => rule.process(this, unitYield)
+      )
     );
 
     return yields;
