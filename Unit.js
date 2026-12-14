@@ -196,9 +196,7 @@ class Unit extends Buildable_1.Buildable {
     }
     yield(...yields) {
         const rules = this._ruleRegistry.get(Yield_1.default);
-        yields.forEach((unitYield) => rules
-            .filter((rule) => rule.validate(this, unitYield))
-            .forEach((rule) => rule.process(this, unitYield)));
+        yields.forEach((unitYield) => (0, Yield_1.applicableYieldRules)(rules, this, unitYield).forEach((rule) => rule.process(this, unitYield)));
         return yields;
     }
 }
