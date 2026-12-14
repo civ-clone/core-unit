@@ -98,6 +98,27 @@ describe('applicableYieldRules (civ-clone/web-renderer#1123)', (): void => {
     expect(checked).to.deep.equal([other, other]);
   });
 
+  it('should match a yield subclass, and a unit whose prototype changes, as its criteria would', (): void => {
+    class Charge extends Attack {}
+
+    const ruleRegistry = new RuleRegistry();
+
+    ruleRegistry.register(
+      ...unitYield(Warrior, 2, 2),
+      ...unitYield(Archer, 3, 1)
+    );
+
+    const unit = unitOf(Warrior, ruleRegistry),
+      [charge] = unit.yield(new Charge());
+
+    expect(charge.value()).to.equal(2);
+
+    Object.setPrototypeOf(unit, Archer.prototype);
+
+    expect(unit.attack().value()).to.equal(3);
+    expect(unit.defence().value()).to.equal(1);
+  });
+
   it('should follow rules added, removed or switched off since it last answered', (): void => {
     const ruleRegistry = new RuleRegistry(),
       warrior = unitOf(Warrior, ruleRegistry),
