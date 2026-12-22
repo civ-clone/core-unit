@@ -266,4 +266,48 @@ describe('Unit', (): void => {
 
     expect(unit.waiting()).to.true;
   });
+  it('should have no name of its own, and no `name` key, until named', (): void => {
+    const unit = new Unit(null, new Player(), generateTile());
+
+    expect(unit.name()).to.null;
+    expect(Object.keys(unit)).not.to.include('_name');
+    expect(unit.stateKeys()).not.to.include('_name');
+    expect(unit.keys()).not.to.include('name');
+  });
+
+  it('should keep the name it is given, with a key to send it and a field to save it', (): void => {
+    const unit = new Unit(null, new Player(), generateTile());
+
+    unit.setName('Ada');
+
+    expect(unit.name()).to.equal('Ada');
+    expect(unit.stateKeys()).to.include('_name');
+    expect(unit.keys()).to.include('name');
+
+    unit.setName('Grace');
+
+    expect(unit.name()).to.equal('Grace');
+    expect(unit.keys().filter((key) => key === 'name')).to.length(1);
+  });
+
+  it("should go back to its kind's name when its name is taken away", (): void => {
+    const unit = new Unit(null, new Player(), generateTile());
+
+    unit.setName('Ada');
+    unit.setName(null);
+
+    expect(unit.name()).to.null;
+    expect(Object.keys(unit)).not.to.include('_name');
+
+    unit.setName('Ada');
+    unit.setName('');
+
+    expect(unit.name()).to.null;
+  });
+
+  it('should read a unit loaded from a save made before units had names as unnamed', (): void => {
+    const unit = Object.create(Unit.prototype) as Unit;
+
+    expect(unit.name()).to.null;
+  });
 });

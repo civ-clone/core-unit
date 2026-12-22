@@ -12,6 +12,18 @@ There's also a `UnitRegistry` which can be used to retrieve `Unit`s by `City`, `
 
 Various base `Yield`s are included to represent the values of the `Unit`.
 
+## Unit names
+
+A `Unit` is known by its kind's name ("Warrior") until it's given one of its own: `unit.setName('Ada')`, by a plugin
+(a great person, a ship) or by the player. `unit.name()` is that name, or `null` while it has none, and
+`unit.setName(null)` (or an empty name) takes it away again. The name is kept as given, so whoever names the unit decides
+what a name may be (its length, what it may contain). `setName` checks nothing, so a plugin or client that names units
+keeps its names to a sensible length and free of control and invisible characters, as web-renderer's `RenameUnit` does.
+
+A unit has no `_name` property and no `name` key until it's named, so an unnamed unit is saved and sent to clients as
+it was before units could be named, and a unit from an older save is unnamed. Once named it keeps the key, so the name
+is sent and saved with it, and stays with it when it changes hands (`transfer`) or kind.
+
 ## Unit traits
 
 A `UnitTrait` is something a unit *type* can do or is, other than its domain: ignoring zones of control, founding

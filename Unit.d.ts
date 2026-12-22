@@ -47,6 +47,8 @@ export interface IUnit extends IDataObject {
   hitPoints(): [number, number];
   movement(): Movement;
   moves(): Moves;
+  name(): string | null;
+  setName(name: string | null): void;
   player(): Player;
   status(): Action | null;
   setStatus(status: Action | null): void;
@@ -72,6 +74,13 @@ export declare class Unit extends Buildable implements IUnit {
   private _damage?;
   private _destroyed;
   private _moves;
+  /**
+   * The unit's own name, which a plugin or the player gives it: a great person's, a ship's. Only ever assigned, never
+   *  initialised, as `_damage` is: a unit with no name of its own has no such property and no `name` key, so it is
+   *  saved and sent as it was before units could be named. Read through `name()`, which also covers a unit loaded from
+   *  an older save.
+   */
+  private _name?;
   private _player;
   private _ruleRegistry;
   private _status;
@@ -132,6 +141,16 @@ export declare class Unit extends Buildable implements IUnit {
   hitPoints(): [number, number];
   movement(): Movement;
   moves(): Moves;
+  /**
+   * The unit's own name, or `null` when it has none and is known by its kind's name ("Warrior").
+   */
+  name(): string | null;
+  /**
+   * Gives the unit a name of its own, or with `null` or an empty name takes it away again, so it goes back to being
+   *  known by its kind's name. The name is kept as given: whoever names the unit decides what a name may be. A unit
+   *  takes a `name` key the first time it's named, so the name is sent with it and saved with it from then on.
+   */
+  setName(name: string | null): void;
   player(): Player;
   status(): Action | null;
   setStatus(status: Action | null): void;

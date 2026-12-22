@@ -162,6 +162,28 @@ class Unit extends Buildable_1.Buildable {
     moves() {
         return this._moves;
     }
+    /**
+     * The unit's own name, or `null` when it has none and is known by its kind's name ("Warrior").
+     */
+    name() {
+        var _a;
+        return (_a = this._name) !== null && _a !== void 0 ? _a : null;
+    }
+    /**
+     * Gives the unit a name of its own, or with `null` or an empty name takes it away again, so it goes back to being
+     *  known by its kind's name. The name is kept as given: whoever names the unit decides what a name may be. A unit
+     *  takes a `name` key the first time it's named, so the name is sent with it and saved with it from then on.
+     */
+    setName(name) {
+        if (name === null || name === '') {
+            delete this._name;
+            return;
+        }
+        this._name = name;
+        if (!this.keys().includes('name')) {
+            this.addKey('name');
+        }
+    }
     player() {
         return this._player;
     }
