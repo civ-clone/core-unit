@@ -1,6 +1,6 @@
 {
   "name": "@civ-clone/core-unit",
-  "version": "0.1.36",
+  "version": "0.1.37",
   "repository": "git@github.com:civ-clone/core-unit.git",
   "keywords": [
     "typescript",
