@@ -107,7 +107,9 @@ export declare class Unit extends Buildable implements IUnit {
   /**
    * Hands the unit to `player`, homed in `city` or in none, as a bribed or defecting unit changes sides. It stays the
    * same unit, so its id and anything that refers to it stay valid; what else changes with it (what it loses, when it
-   * can next move) is up to the `Transferred` rules.
+   * can next move) is up to the `Transferred` rules. It loses any name of its own, which was its old owner's to give:
+   * its new owner knows it by its kind's name until they name it, or a `Transferred` rule, which is given the name it
+   * had, gives it back.
    */
   transfer(player: Player, city?: ICity | null): void;
   /**

@@ -80,16 +80,19 @@ class Unit extends Buildable_1.Buildable {
     /**
      * Hands the unit to `player`, homed in `city` or in none, as a bribed or defecting unit changes sides. It stays the
      * same unit, so its id and anything that refers to it stay valid; what else changes with it (what it loses, when it
-     * can next move) is up to the `Transferred` rules.
+     * can next move) is up to the `Transferred` rules. It loses any name of its own, which was its old owner's to give:
+     * its new owner knows it by its kind's name until they name it, or a `Transferred` rule, which is given the name it
+     * had, gives it back.
      */
     transfer(player, city = null) {
-        const previousPlayer = this._player;
+        const previousPlayer = this._player, previousName = this.name();
         this._player = player;
+        this.setName(null);
         // As `setCity` insists: a unit's home is one of its owner's cities, or none.
         this._city = (city !== null && city.player() === player ? city : null);
         // Before the rules, which may look the unit up by its new owner.
         (0, keysChanged_1.default)(this);
-        this._ruleRegistry.process(Transferred_1.default, this, player, previousPlayer);
+        this._ruleRegistry.process(Transferred_1.default, this, player, previousPlayer, previousName);
     }
     /**
      * Homes the unit in `city`, one of its owner's cities, or in none with `null`, so that no city supports it. A city of
