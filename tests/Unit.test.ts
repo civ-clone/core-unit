@@ -12,6 +12,7 @@ import Effect from '@civ-clone/core-rule/Effect';
 import Generator from '@civ-clone/core-world-generator/Generator';
 import Player from '@civ-clone/core-player/Player';
 import RuleRegistry from '@civ-clone/core-rule/RuleRegistry';
+import SquareTopology from '@civ-clone/core-world/SquareTopology';
 import Terrain from '@civ-clone/core-terrain/Terrain';
 import Tile from '@civ-clone/core-world/Tile';
 import Tileset from '@civ-clone/core-world/Tileset';
@@ -19,7 +20,7 @@ import Unit from '../Unit';
 import VisibilityRule from '../Rules/Visibility';
 import World from '@civ-clone/core-world/World';
 import Yield from '@civ-clone/core-yield/Yield';
-import { unitAction } from '../Rules/Action';
+import { Action as ActionRule, unitAction } from '../Rules/Action';
 import * as chai from 'chai';
 import * as spies from 'chai-spies';
 
@@ -84,6 +85,135 @@ describe('Unit', (): void => {
       .to.an('object')
       .with.keys('e', 'n', 'ne', 'nw', 's', 'se', 'sw', 'w');
     expect(neighbourActions.n.length).to.equal(1);
+  });
+
+  it('should have nothing to do in a direction with no tile, off an edge of a world that does not wrap', (): void => {
+    const ruleRegistry = new RuleRegistry(),
+      tile = generateTile(),
+      beyond = generateTile(),
+      unit = new Unit(null, new Player(), tile, ruleRegistry),
+      asked: unknown[] = [];
+
+    // As a tile in the north-west corner of a world with edges answers, from
+    // core-world 0.1.28: no tile to the north or west.
+    (
+      tile as unknown as { neighbour: (direction: string) => unknown }
+    ).neighbour = (direction: string): unknown =>
+      direction.includes('n') || direction.includes('w') ? null : beyond;
+    tile.getNeighbour = (): never => {
+      throw new RangeError('there is no tile there');
+    };
+
+    ruleRegistry.register(
+      new ActionRule(
+        new Effect((unit: Unit, to: unknown): Action => {
+          asked.push(to);
+
+          return new Action(unit.tile(), unit.tile(), unit, ruleRegistry);
+        })
+      )
+    );
+
+    const neighbourActions = unit.actionsForNeighbours();
+
+    expect(neighbourActions)
+      .to.an('object')
+      .with.keys('e', 'n', 'ne', 'nw', 's', 'se', 'sw', 'w');
+    expect(
+      Object.entries(neighbourActions).map(([direction, actions]) => [
+        direction,
+        actions.length,
+      ])
+    ).to.eql([
+      ['n', 0],
+      ['ne', 0],
+      ['e', 1],
+      ['se', 1],
+      ['s', 1],
+      ['sw', 0],
+      ['w', 0],
+      ['nw', 0],
+    ]);
+    // The rules are never asked about a tile that is not there.
+    expect(asked).to.eql([beyond, beyond, beyond]);
+
+    expect(unit.actions('n')).to.eql([]);
+    expect(unit.actions('nw')).to.eql([]);
+    expect(unit.actions('e')).length(1);
+    expect(asked).length(4);
+  });
+
+  // Needs a core-world whose worlds can have edges (0.1.28): with an older one
+  // installed there is no such world to stand in.
+  (typeof (World.prototype as unknown as { wrapsX?: unknown }).wrapsX ===
+    'function'
+    ? it
+    : it.skip)(
+    'should offer a unit in the corner of a world with edges only the tiles that are there',
+    (): void => {
+      const ruleRegistry = new RuleRegistry(),
+        world = new World(
+          new Generator(3, 3, {
+            topology: new (SquareTopology as unknown as new (
+              width: number,
+              height: number,
+              wrapY: boolean,
+              wrapX: boolean
+            ) => SquareTopology)(3, 3, false, false),
+          })
+        );
+
+      for (let y = 0; y < 3; y++) {
+        for (let x = 0; x < 3; x++) {
+          world.register(new Tile(x, y, new Terrain(), world));
+        }
+      }
+
+      const unit = new Unit(null, new Player(), world.get(0, 0), ruleRegistry);
+
+      ruleRegistry.register(...unitAction(Action, [Unit]));
+
+      const neighbourActions = unit.actionsForNeighbours();
+
+      expect(
+        Object.entries(neighbourActions)
+          .filter(([, actions]) => actions.length)
+          .map(([direction, [action]]) => [
+            direction,
+            action.to().x(),
+            action.to().y(),
+          ])
+      ).to.eql([
+        ['e', 1, 0],
+        ['se', 1, 1],
+        ['s', 0, 1],
+      ]);
+      expect(Object.keys(neighbourActions)).length(8);
+      expect(unit.actions('nw')).to.eql([]);
+      expect(unit.actions('se')[0].to()).to.equal(world.get(1, 1));
+      // From the middle, every direction has a tile.
+      expect(
+        Object.values(unit.actionsForNeighbours(world.get(1, 1))).filter(
+          (actions) => actions.length === 1
+        )
+      ).length(8);
+    }
+  );
+
+  it('should ask a tile from before `neighbour` for its neighbour as it always has', (): void => {
+    const ruleRegistry = new RuleRegistry(),
+      tile = generateTile(),
+      beyond = generateTile(),
+      unit = new Unit(null, new Player(), tile, ruleRegistry);
+
+    (tile as unknown as { neighbour: unknown }).neighbour = undefined;
+    tile.getNeighbour = (): Tile => beyond;
+
+    ruleRegistry.register(...unitAction(Action, [Unit]));
+
+    expect(unit.actions('n')).length(1);
+    expect(unit.actions('n')[0].to()).to.equal(beyond);
+    expect(unit.actionsForNeighbours().sw).length(1);
   });
 
   it('should process `Activate` `Rule`s when `activate`d', (): void => {

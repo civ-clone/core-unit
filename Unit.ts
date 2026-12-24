@@ -78,6 +78,27 @@ export interface IUnit extends IDataObject {
   yield(...yields: Yield[]): Yield[];
 }
 
+/**
+ * The tile next to `from` in `direction`, or `null` when that is off an edge
+ * of a world that does not wrap.
+ *
+ * `Tile#neighbour` answers that, from core-world 0.1.28. A tile from an older
+ * copy has no such method, and its world wraps both ways, so its
+ * `getNeighbour` always finds a tile.
+ */
+const neighbourOf = (
+  from: Tile,
+  direction: INeighbouringTiles
+): Tile | null => {
+  const { neighbour } = from as Tile & {
+    neighbour?: (direction: INeighbouringTiles) => Tile | null;
+  };
+
+  return typeof neighbour === 'function'
+    ? neighbour.call(from, direction)
+    : from.getNeighbour(direction);
+};
+
 export class Unit extends Buildable implements IUnit {
   static readonly transient = ['_ruleRegistry'];
   private _active: boolean = true;
@@ -154,33 +175,53 @@ export class Unit extends Buildable implements IUnit {
     return action.perform(...args);
   }
 
+  /**
+   * What the unit can do to `to` from `from`. `to` may be a direction: the
+   * tile next to `from` that way. At an edge of a world that does not wrap
+   * there may be no tile there, and so nothing to do.
+   */
   actions(
     to: INeighbouringTiles | Tile = this._tile,
     from: Tile = this._tile
   ): Action[] {
     if (typeof to === 'string') {
-      to = from.getNeighbour(to);
+      const neighbour = neighbourOf(from, to);
+
+      if (neighbour === null) {
+        return [];
+      }
+
+      to = neighbour;
     }
 
     return this._ruleRegistry.process(ActionRule, this, to, from);
   }
 
+  /**
+   * `actions` for each direction from `from`. Every direction is there: one
+   * with no tile in it, off an edge of a world that does not wrap, has no
+   * actions.
+   */
   actionsForNeighbours(from: Tile = this._tile): IActionsForNeighbours {
-    return from.getNeighbouringDirections().reduce(
-      (
-        object: IActionsForNeighbours,
-        direction: INeighbouringTiles
-      ): IActionsForNeighbours => ({
-        ...object,
-        [direction]: this._ruleRegistry.process(
-          ActionRule,
-          this,
-          from.getNeighbour(direction),
-          from
-        ),
-      }),
-      {}
-    );
+    return from
+      .getNeighbouringDirections()
+      .reduce(
+        (
+          object: IActionsForNeighbours,
+          direction: INeighbouringTiles
+        ): IActionsForNeighbours => {
+          const neighbour = neighbourOf(from, direction);
+
+          return {
+            ...object,
+            [direction]:
+              neighbour === null
+                ? []
+                : this._ruleRegistry.process(ActionRule, this, neighbour, from),
+          };
+        },
+        {}
+      );
   }
 
   activate(): void {
