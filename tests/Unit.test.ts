@@ -311,13 +311,19 @@ describe('Unit', (): void => {
       recipient = new Player(),
       unit = new Unit(null, original, generateTile(), ruleRegistry);
 
-    let nameSeenByRules: string | null | undefined;
+    const seenByRules: [string | null, string | null | undefined][] = [];
 
-    // A rule may name the unit for its new owner, so the name is gone by the time the rules run.
+    // A rule may name the unit for its new owner, so the name is gone by the time the rules run, and they're told what
+    //  it was.
     ruleRegistry.register(
       new Transferred(
         new Effect(
-          (transferred: Unit) => (nameSeenByRules = transferred.name())
+          (
+            transferred: Unit,
+            _to: Player,
+            _from: Player,
+            previousName?: string | null
+          ) => seenByRules.push([transferred.name(), previousName])
         )
       )
     );
@@ -326,8 +332,37 @@ describe('Unit', (): void => {
     unit.transfer(recipient);
 
     expect(unit.name()).to.null;
-    expect(nameSeenByRules).to.null;
     expect(Object.keys(unit)).not.to.include('_name');
+
+    unit.transfer(original);
+
+    expect(seenByRules).to.eql([
+      [null, 'Ada'],
+      [null, null],
+    ]);
+  });
+
+  it('should keep a name a `Transferred` `Rule` gives back', (): void => {
+    const ruleRegistry = new RuleRegistry(),
+      unit = new Unit(null, new Player(), generateTile(), ruleRegistry);
+
+    ruleRegistry.register(
+      new Transferred(
+        new Effect(
+          (
+            transferred: Unit,
+            _to: Player,
+            _from: Player,
+            previousName?: string | null
+          ) => transferred.setName(previousName ?? null)
+        )
+      )
+    );
+
+    unit.setName('Leonardo da Vinci');
+    unit.transfer(new Player());
+
+    expect(unit.name()).to.equal('Leonardo da Vinci');
   });
 
   it('should read a unit loaded from a save made before units had names as unnamed', (): void => {

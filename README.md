@@ -24,7 +24,8 @@ A unit has no `_name` property and no `name` key until it's named, so an unnamed
 it was before units could be named, and a unit from an older save is unnamed. Once named it keeps the key, so the name
 is sent and saved with it, and stays with it when it changes kind. When it changes hands (`transfer`, as a bribed,
 captured or defecting unit does) it loses its name, which was its old owner's to give, before the `Transferred` rules
-run, so a rule may name it for its new owner.
+run. They're given the name it had (or `null`), so a rule may give it back where it wasn't the old owner's to give, as a
+great person's isn't, or name it for its new owner.
 
 ## Unit traits
 
