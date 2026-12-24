@@ -305,6 +305,31 @@ describe('Unit', (): void => {
     expect(unit.name()).to.null;
   });
 
+  it('should lose the name its old owner gave it when it changes hands, before the `Transferred` `Rule`s', (): void => {
+    const ruleRegistry = new RuleRegistry(),
+      original = new Player(),
+      recipient = new Player(),
+      unit = new Unit(null, original, generateTile(), ruleRegistry);
+
+    let nameSeenByRules: string | null | undefined;
+
+    // A rule may name the unit for its new owner, so the name is gone by the time the rules run.
+    ruleRegistry.register(
+      new Transferred(
+        new Effect(
+          (transferred: Unit) => (nameSeenByRules = transferred.name())
+        )
+      )
+    );
+
+    unit.setName('Ada');
+    unit.transfer(recipient);
+
+    expect(unit.name()).to.null;
+    expect(nameSeenByRules).to.null;
+    expect(Object.keys(unit)).not.to.include('_name');
+  });
+
   it('should read a unit loaded from a save made before units had names as unnamed', (): void => {
     const unit = Object.create(Unit.prototype) as Unit;
 

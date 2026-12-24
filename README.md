@@ -22,7 +22,9 @@ keeps its names to a sensible length and free of control and invisible character
 
 A unit has no `_name` property and no `name` key until it's named, so an unnamed unit is saved and sent to clients as
 it was before units could be named, and a unit from an older save is unnamed. Once named it keeps the key, so the name
-is sent and saved with it, and stays with it when it changes hands (`transfer`) or kind.
+is sent and saved with it, and stays with it when it changes kind. When it changes hands (`transfer`, as a bribed,
+captured or defecting unit does) it loses its name, which was its old owner's to give, before the `Transferred` rules
+run, so a rule may name it for its new owner.
 
 ## Unit traits
 
