@@ -14,6 +14,20 @@ const traits_1 = require("./traits");
 const Visibility_1 = require("./Rules/Visibility");
 const Yield_1 = require("./Rules/Yield");
 const keysChanged_1 = require("@civ-clone/core-registry/keysChanged");
+/**
+ * The tile next to `from` in `direction`, or `null` when that is off an edge
+ * of a world that does not wrap.
+ *
+ * `Tile#neighbour` answers that, from core-world 0.1.28. A tile from an older
+ * copy has no such method, and its world wraps both ways, so its
+ * `getNeighbour` always finds a tile.
+ */
+const neighbourOf = (from, direction) => {
+    const { neighbour } = from;
+    return typeof neighbour === 'function'
+        ? neighbour.call(from, direction)
+        : from.getNeighbour(direction);
+};
 class Unit extends Buildable_1.Buildable {
     constructor(city, player, tile, ruleRegistry = RuleRegistry_1.instance) {
         super();
@@ -36,17 +50,38 @@ class Unit extends Buildable_1.Buildable {
     action(action, ...args) {
         return action.perform(...args);
     }
+    /**
+     * What the unit can do to `to` from `from`. `to` may be a direction: the
+     * tile next to `from` that way. At an edge of a world that does not wrap
+     * there may be no tile there, and so nothing to do.
+     */
     actions(to = this._tile, from = this._tile) {
         if (typeof to === 'string') {
-            to = from.getNeighbour(to);
+            const neighbour = neighbourOf(from, to);
+            if (neighbour === null) {
+                return [];
+            }
+            to = neighbour;
         }
         return this._ruleRegistry.process(Action_1.default, this, to, from);
     }
+    /**
+     * `actions` for each direction from `from`. Every direction is there: one
+     * with no tile in it, off an edge of a world that does not wrap, has no
+     * actions.
+     */
     actionsForNeighbours(from = this._tile) {
-        return from.getNeighbouringDirections().reduce((object, direction) => ({
-            ...object,
-            [direction]: this._ruleRegistry.process(Action_1.default, this, from.getNeighbour(direction), from),
-        }), {});
+        return from
+            .getNeighbouringDirections()
+            .reduce((object, direction) => {
+            const neighbour = neighbourOf(from, direction);
+            return {
+                ...object,
+                [direction]: neighbour === null
+                    ? []
+                    : this._ruleRegistry.process(Action_1.default, this, neighbour, from),
+            };
+        }, {});
     }
     activate() {
         this._ruleRegistry.process(Activate_1.default, this);

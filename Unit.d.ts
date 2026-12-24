@@ -94,7 +94,17 @@ export declare class Unit extends Buildable implements IUnit {
   );
   static build(city: City, ruleRegistry?: RuleRegistry): BuildableInstance;
   action(action: Action, ...args: any[]): void;
+  /**
+   * What the unit can do to `to` from `from`. `to` may be a direction: the
+   * tile next to `from` that way. At an edge of a world that does not wrap
+   * there may be no tile there, and so nothing to do.
+   */
   actions(to?: INeighbouringTiles | Tile, from?: Tile): Action[];
+  /**
+   * `actions` for each direction from `from`. Every direction is there: one
+   * with no tile in it, off an edge of a world that does not wrap, has no
+   * actions.
+   */
   actionsForNeighbours(from?: Tile): IActionsForNeighbours;
   activate(): void;
   active(): boolean;
