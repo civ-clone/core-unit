@@ -17,6 +17,8 @@ import Terrain from '@civ-clone/core-terrain/Terrain';
 import Tile from '@civ-clone/core-world/Tile';
 import Tileset from '@civ-clone/core-world/Tileset';
 import Unit from '../Unit';
+import UnitLoss from '../UnitLoss';
+import UnitLossRegistry from '../UnitLossRegistry';
 import VisibilityRule from '../Rules/Visibility';
 import World from '@civ-clone/core-world/World';
 import Yield from '@civ-clone/core-yield/Yield';
@@ -310,6 +312,82 @@ describe('Unit', (): void => {
 
     expect(spy).to.called.once;
     expect(unit.destroyed()).to.true;
+  });
+
+  // civ-clone/web-renderer#2376: losing a unit can defeat its player, and that destroys all of the player's units.
+  it('should count and announce one loss when it is destroyed again from inside its own destruction', (): void => {
+    const ruleRegistry = new RuleRegistry(),
+      unitLossRegistry = new UnitLossRegistry(),
+      announced: Unit[] = [],
+      player = new Player(),
+      enemy = new Player(),
+      [unit, other] = [1, 2].map(
+        () => new Unit(null, player, generateTile(), ruleRegistry)
+      );
+    let defeated = false;
+
+    ruleRegistry.register(
+      // The defeat, once, as a player out of the game isn't defeated again.
+      new Destroyed(
+        new Effect((): void => {
+          if (defeated) {
+            return;
+          }
+
+          defeated = true;
+
+          [unit, other].forEach((lost: Unit): void => lost.destroy(enemy));
+        })
+      ),
+      new Destroyed(
+        new Criterion((lost: Unit): boolean => !lost.destroyed()),
+        new Effect((lost: Unit): void => {
+          unitLossRegistry.record(player, lost.sourceClass() as typeof Unit);
+        })
+      ),
+      new Destroyed(
+        new Effect((lost: Unit): void => {
+          announced.push(lost);
+        })
+      ),
+      new Destroyed(new Effect((lost: Unit): void => lost.setDestroyed()))
+    );
+
+    unit.destroy(enemy);
+
+    expect(announced.map((lost: Unit): string => lost.id())).to.eql([
+      other.id(),
+      unit.id(),
+    ]);
+    expect(
+      unitLossRegistry
+        .getByPlayer(player)
+        .map((unitLoss: UnitLoss): number => unitLoss.count())
+    ).to.eql([2]);
+    expect([unit.destroyed(), other.destroyed()]).to.eql([true, true]);
+  });
+
+  it('should process its `Destroyed` `Rule`s again once an earlier destruction is over, or has failed', (): void => {
+    const ruleRegistry = new RuleRegistry(),
+      unit = new Unit(null, new Player(), generateTile(), ruleRegistry);
+    let runs = 0;
+
+    ruleRegistry.register(
+      new Destroyed(
+        new Effect((): void => {
+          if (++runs === 1) {
+            throw new Error('failed');
+          }
+        })
+      )
+    );
+
+    expect((): void => unit.destroy()).to.throw('failed');
+
+    unit.destroy();
+    unit.destroy();
+
+    expect(runs).to.equal(3);
   });
 
   it('should change hands, and process `Transferred` `Rule`s, when transferred', (): void => {
