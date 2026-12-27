@@ -138,6 +138,11 @@ export declare class Unit extends Buildable implements IUnit {
    */
   setDamage(damage: number): void;
   defence(): Defence;
+  /**
+   * Destroys the unit, by `player` or by no one. Asked again from inside its own destruction, it does nothing: losing a
+   * player's last unit can defeat them, which destroys every unit they have, this one included, and its `Destroyed`
+   * rules would run twice (civ-clone/web-renderer#2376).
+   */
   destroy(player?: Player | null): void;
   destroyed(): boolean;
   setDestroyed(): void;

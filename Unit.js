@@ -28,6 +28,8 @@ const neighbourOf = (from, direction) => {
         ? neighbour.call(from, direction)
         : from.getNeighbour(direction);
 };
+// The units whose `Destroyed` rules are running. Not kept on the unit, so it's neither saved nor sent.
+const beingDestroyed = new WeakSet();
 class Unit extends Buildable_1.Buildable {
     constructor(city, player, tile, ruleRegistry = RuleRegistry_1.instance) {
         super();
@@ -166,8 +168,22 @@ class Unit extends Buildable_1.Buildable {
         const [unitYield] = this.yield(new Yields_1.Defence());
         return unitYield;
     }
+    /**
+     * Destroys the unit, by `player` or by no one. Asked again from inside its own destruction, it does nothing: losing a
+     * player's last unit can defeat them, which destroys every unit they have, this one included, and its `Destroyed`
+     * rules would run twice (civ-clone/web-renderer#2376).
+     */
     destroy(player = null) {
-        this._ruleRegistry.process(Destroyed_1.default, this, player);
+        if (beingDestroyed.has(this)) {
+            return;
+        }
+        beingDestroyed.add(this);
+        try {
+            this._ruleRegistry.process(Destroyed_1.default, this, player);
+        }
+        finally {
+            beingDestroyed.delete(this);
+        }
     }
     destroyed() {
         return this._destroyed;
