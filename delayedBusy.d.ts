@@ -6,6 +6,10 @@ import { Action } from './Action';
 import Busy from './Rules/Busy';
 import { RuleRegistry } from '@civ-clone/core-rule/RuleRegistry';
 import { Turn } from '@civ-clone/core-turn-based-game/Turn';
+export declare const cancelDelayedBusy: (
+  busy: Busy,
+  replacement: Busy | null
+) => void;
 /**
  * The `Busy` rule for a delayed action, built from its `PendingEffect`.
  *

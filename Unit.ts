@@ -26,6 +26,7 @@ import Created from './Rules/Created';
 import Destroyed from './Rules/Destroyed';
 import Transferred from './Rules/Transferred';
 import { TraitType, UnitTrait } from './UnitTrait';
+import { cancelDelayedBusy } from './delayedBusy';
 import { hasTrait, traitsOf } from './traits';
 import Player from '@civ-clone/core-player/Player';
 import VisibilityRule from './Rules/Visibility';
@@ -258,6 +259,10 @@ export class Unit extends Buildable implements IUnit {
   }
 
   setBusy(rule: IBusy = null): void {
+    if (this._busy && this._busy !== rule) {
+      cancelDelayedBusy(this._busy, rule);
+    }
+
     this._busy = rule;
   }
 
