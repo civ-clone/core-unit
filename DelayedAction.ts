@@ -15,7 +15,15 @@ import {
 import Busy from './Rules/Busy';
 import Tile from '@civ-clone/core-world/Tile';
 import Unit from './Unit';
-import WorkRate from './Rules/WorkRate';
+import { answeredWorkRate, workRate } from './workRate';
+import {
+  bringWork,
+  releaseWorkers,
+  tileKey,
+  workOn,
+  workSharing,
+} from './sharedWork';
+import { WorkSharing } from './Rules/SharedWork';
 import { delayedBusy } from './delayedBusy';
 
 export interface IDelayedAction extends IAction {
@@ -72,15 +80,22 @@ export class DelayedAction extends Action implements IDelayedAction {
    * `perform` (Pillage's target) finds it already discharged: neither happens
    * in the rule sets today, where only Civilization II's Engineers' jobs come
    * to 0.
+   *
+   * Where the rules have workers share this job's work (`SharedWork`), it is
+   * done in the turn everyone's work together comes to what is needed instead:
+   * see `sharedWork`.
    */
   perform(turns: number, handler: string, BusyRule: typeof Busy = Busy): void {
-    const rate = this.ruleRegistry()
-        .process(WorkRate, this.unit())
-        .find((answer: number | undefined): boolean => answer !== undefined),
-      delay =
-        rate !== undefined && rate > 0 && Number.isFinite(rate)
-          ? Math.ceil(turns / rate)
-          : turns,
+    const sharing = workSharing(this.unit(), BusyRule, this.ruleRegistry());
+
+    if (sharing) {
+      this.performShared(turns, handler, BusyRule, sharing);
+
+      return;
+    }
+
+    const rate = answeredWorkRate(this.unit(), this.ruleRegistry()),
+      delay = rate !== undefined ? Math.ceil(turns / rate) : turns,
       pendingEffect = new PendingEffect(handler, this.unit(), {
         endTurn: String(this._turn.value() + delay),
       });
@@ -107,6 +122,64 @@ export class DelayedAction extends Action implements IDelayedAction {
         this._turn
       )
     );
+  }
+
+  /**
+   * `perform` for a job whose work is shared. `turns` is what is left once
+   * this turn's work is done, so the job needs that and a turn's work of this
+   * unit's.
+   */
+  private performShared(
+    turns: number,
+    handler: string,
+    BusyRule: typeof Busy,
+    sharing: WorkSharing
+  ): void {
+    const unit = this.unit(),
+      context = {
+        pendingEffects: this._pendingEffects,
+        ruleRegistry: this.ruleRegistry(),
+        turn: this._turn,
+      },
+      now = this._turn.value(),
+      tile = unit.tile(),
+      { work, worked } = bringWork(
+        unit,
+        handler,
+        tile,
+        sharing,
+        this._pendingEffects
+      ),
+      pendingEffect = new PendingEffect(handler, unit, {
+        // Worked out by `workOn`, below.
+        endTurn: String(now),
+        work: String(work),
+        cost: String(turns + workRate(unit, this.ruleRegistry())),
+        worked: String(Math.max(worked, now - 1)),
+        at: tileKey(tile),
+      });
+
+    this._pendingEffects.register(pendingEffect);
+
+    unit.setActive(false);
+    unit.moves().set(0);
+    unit.setBusy(
+      delayedBusy(
+        BusyRule,
+        this,
+        pendingEffect,
+        this._pendingEffects,
+        this.ruleRegistry(),
+        this._turn
+      )
+    );
+
+    if (workOn(unit, BusyRule, pendingEffect, context)) {
+      releaseWorkers(unit, BusyRule, false, context);
+
+      unit.setBusy();
+      this._pendingEffects.discharge(pendingEffect, this);
+    }
   }
 }
 

@@ -24,6 +24,9 @@ import { Turn } from '@civ-clone/core-turn-based-game/Turn';
  * and an `Action` is an entity: constructing it during the load takes the next
  * id from a counter `hydrate` has just restored, so saving the loaded game
  * again wrote a different file (civ-clone/web-renderer#245).
+ *
+ * Where the unit's work is counted (`sharedWork`), the rule runs every turn: the
+ * unit does the turn's work, and stays busy if that doesn't finish the job.
  */
 export declare const delayedBusy: (
   BusyRule: typeof Busy,

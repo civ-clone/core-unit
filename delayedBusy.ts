@@ -10,6 +10,7 @@ import Moved from './Rules/Moved';
 import { RuleRegistry } from '@civ-clone/core-rule/RuleRegistry';
 import { Turn } from '@civ-clone/core-turn-based-game/Turn';
 import Unit from './Unit';
+import { countsWork, releaseWorkers, workOn } from './sharedWork';
 
 /**
  * The `Busy` rule for a delayed action, built from its `PendingEffect`.
@@ -29,6 +30,9 @@ import Unit from './Unit';
  * and an `Action` is an entity: constructing it during the load takes the next
  * id from a counter `hydrate` has just restored, so saving the loaded game
  * again wrote a different file (civ-clone/web-renderer#245).
+ *
+ * Where the unit's work is counted (`sharedWork`), the rule runs every turn: the
+ * unit does the turn's work, and stays busy if that doesn't finish the job.
  */
 export const delayedBusy = (
   BusyRule: typeof Busy,
@@ -43,10 +47,24 @@ export const delayedBusy = (
     // completion turn slips past — a turn skipped, or a save loaded on a later
     // turn — stays busy for ever with nothing to say why. `>=` cannot get
     // stuck, and on the turn it is due the two agree.
-    new Criterion(
-      (): boolean => turn.value() >= Number(pendingEffect.data().endTurn)
+    new Criterion((): boolean =>
+      countsWork(pendingEffect)
+        ? turn.value() > Number(pendingEffect.data().worked)
+        : turn.value() >= Number(pendingEffect.data().endTurn)
     ),
     new Effect((): void => {
+      const context = { pendingEffects, ruleRegistry, turn },
+        worker = pendingEffect.target() as Unit;
+
+      if (
+        countsWork(pendingEffect) &&
+        !workOn(worker, BusyRule, pendingEffect, context)
+      ) {
+        return;
+      }
+
+      releaseWorkers(worker, BusyRule, true, context);
+
       const performed: Action =
         typeof action === 'function' ? action() : action;
       const unit: Unit = performed.unit();

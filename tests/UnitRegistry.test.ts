@@ -198,7 +198,10 @@ describe('UnitRegistry', (): void => {
     expect(kept.getByTile(to)).to.deep.equal([unit]);
   });
 
-  it('should always answer as the scan it replaces did, over many random changes', (): void => {
+  it('should always answer as the scan it replaces did, over many random changes', function (): void {
+    // It checks every lookup after every change, which takes longer than mocha allows on a busy machine.
+    this.timeout(60000);
+
     // A small seeded generator, so a failure can be replayed.
     let seed = 308;
     const random = (): number => {

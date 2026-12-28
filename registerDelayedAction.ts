@@ -125,11 +125,13 @@ export const registerDelayedAction = <A extends Action = Action>(
       turn: loadingTurn = turn,
     } = context ?? {};
 
-    const [pendingEffect] = loadingPendingEffects
+    // The latest: a unit woken and given the same work again still owes the first, which it no longer does.
+    const pendingEffect = loadingPendingEffects
       .getByTarget(unit)
       .filter(
         (candidate: PendingEffect): boolean => candidate.handler() === handler
-      );
+      )
+      .pop();
 
     if (!pendingEffect) {
       // The unit saved as busy with this action but the debt that says when it

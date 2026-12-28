@@ -27,6 +27,24 @@ captured or defecting unit does) it loses its name, which was its old owner's to
 run. They're given the name it had (or `null`), so a rule may give it back where it wasn't the old owner's to give, as a
 great person's isn't, or name it for its new owner.
 
+## Workers sharing a job
+
+On its own, each unit on a `DelayedAction` does the whole of it. A rule set can have a player's workers on a tile put
+their work on the same job together (`sharedWork.ts`, civ-clone/web-renderer#1059), with two rules:
+
+- **`SharedJob`** says a job is one several workers can do together, by the `Busy` rule it puts them into. Terrain work
+  is; sleeping, fortifying and pillaging, which are `DelayedAction`s too, aren't. A package that adds a job says so for
+  its own, whatever the rule set, as it changes nothing by itself.
+- **`SharedWork`** has the work shared, and how: whose work a worker takes over as it works, and whether it brings the
+  work it has done along to another job. With none registered or switched on, nothing changes: jobs take the turns they
+  took, and are saved as they were.
+
+Each worker's work is counted in its `PendingEffect` (`work`, `cost`, `worked`, `at`), and `endTurn` is always the turn
+the job will be done as things stand, the same for everyone at it. Whoever brings the work to what the job needs
+finishes it, once, and the others are let go in the same turn. A unit saved with only an `endTurn` finishes on it, or
+shares what's left with a worker that joins it. `workSharing(unit, BusyRule, ruleRegistry)` says whether work is shared,
+and `workWithHelp(worker, helper, arrivesIn, context)` what another worker would save.
+
 ## Unit traits
 
 A `UnitTrait` is something a unit *type* can do or is, other than its domain: ignoring zones of control, founding
