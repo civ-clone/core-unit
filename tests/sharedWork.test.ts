@@ -354,6 +354,23 @@ describe('sharedWork', (): void => {
     });
   });
 
+  it('should lose the work with the worker that held it, when it dies', (): void => {
+    const { done, finish, nextTurn, order, units, worker } = setUp(),
+      first = worker(),
+      second = worker();
+
+    order(first, 10);
+    order(second, 10);
+    nextTurn();
+
+    // 4 done, all of it held by the second, which worked last.
+    second.setDestroyed();
+    units.unregister(second);
+
+    expect(finish()).to.equal(10);
+    expect(done).to.deep.equal([['test:build', first]]);
+  });
+
   it('should carry on where it left off with the same job on the same tile, once a turn', (): void => {
     const { finish, nextTurn, order, pendingEffects, worker } = setUp(),
       unit = worker();
