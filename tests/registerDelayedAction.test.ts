@@ -79,6 +79,98 @@ const setUp = () => {
 };
 
 describe('registerDelayedAction', (): void => {
+  it('should cancel only the interrupted work when another order takes its place', (): void => {
+    const { completed, importedEffects, unit } = setUp(),
+      turn = new Turn(),
+      action = new DelayedAction(
+        unit.tile(),
+        unit.tile(),
+        unit,
+        new RuleRegistry(),
+        turn,
+        importedEffects
+      );
+
+    action.perform(5, HANDLER, Working);
+    const first = unit.busy()!,
+      [original] = importedEffects.getByTarget(unit);
+
+    unit.setBusy(first);
+    expect(importedEffects.getByTarget(unit)).to.deep.equal([original]);
+
+    // The replacement is registered before setBusy, even for the same job.
+    action.perform(1, HANDLER, Working);
+    const remaining = importedEffects.getByTarget(unit);
+
+    expect(remaining).to.have.length(1);
+    expect(remaining[0]).not.to.equal(original);
+    expect(completed).to.be.empty;
+
+    turn.increment();
+    unit.busy()!.process();
+
+    expect(completed).to.deep.equal([unit]);
+    expect(importedEffects.entries()).to.be.empty;
+    expect(unit.busy()).to.equal(null);
+  });
+
+  it('should drop unfinished work when the unit is woken after a load', (): void => {
+    const {
+        built,
+        busyRegistry,
+        completed,
+        loadingEffects,
+        loadingTurn,
+        unit,
+      } = setUp(),
+      other = new PendingEffect('unrelated', unit, {}),
+      busy = busyRegistry.rebuild('Working', unit, {
+        pendingEffects: loadingEffects,
+        turn: loadingTurn,
+      });
+
+    loadingEffects.register(other);
+    unit.setBusy(busy);
+    unit.setBusy(null);
+
+    expect(loadingEffects.getByTarget(unit)).to.deep.equal([other]);
+    loadingTurn.increment();
+    expect(busy.validate()).to.equal(false);
+    busy.process();
+    expect(built).to.be.empty;
+    expect(completed).to.be.empty;
+  });
+
+  it('should forget the pending effect when a plain busy rule replaces the work', (): void => {
+    const { busyRegistry, completed, loadingEffects, unit } = setUp(),
+      next = new Busy();
+
+    unit.setBusy(
+      busyRegistry.rebuild('Working', unit, { pendingEffects: loadingEffects })
+    );
+    unit.setBusy(next);
+
+    expect(loadingEffects.entries()).to.be.empty;
+    expect(unit.busy()).to.equal(next);
+    expect(completed).to.be.empty;
+  });
+
+  it('should keep the same effect when its rule is rebuilt', (): void => {
+    const { busyRegistry, completed, loadingEffects, loadingTurn, unit } =
+        setUp(),
+      context = { pendingEffects: loadingEffects, turn: loadingTurn },
+      [effect] = loadingEffects.getByTarget(unit);
+
+    unit.setBusy(busyRegistry.rebuild('Working', unit, context));
+    unit.setBusy(busyRegistry.rebuild('Working', unit, context));
+
+    expect(loadingEffects.getByTarget(unit)).to.deep.equal([effect]);
+    loadingTurn.increment();
+    unit.busy()!.process();
+    expect(completed).to.deep.equal([unit]);
+    expect(loadingEffects.entries()).to.be.empty;
+  });
+
   it("should find the unit's effect in the game it is being loaded into", (): void => {
     const { busyRegistry, loadingEffects, loadingTurn, unit } = setUp();
 

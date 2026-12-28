@@ -11,6 +11,32 @@ import { RuleRegistry } from '@civ-clone/core-rule/RuleRegistry';
 import { Turn } from '@civ-clone/core-turn-based-game/Turn';
 import Unit from './Unit';
 
+// Keep the link out of saved state. Both starting and restoring work build
+// the rule here, with the registry that owns this particular effect.
+const workByRule = new WeakMap<
+  Busy,
+  { effect: PendingEffect; registry: PendingEffectRegistry }
+>();
+
+export const cancelDelayedBusy = (
+  busy: Busy,
+  replacement: Busy | null
+): void => {
+  const work = workByRule.get(busy);
+
+  if (!work) {
+    return;
+  }
+
+  workByRule.delete(busy);
+
+  // Rebuilding the same work can give it a new rule. A new order, even
+  // one with the same handler and target, has its own effect.
+  if (!replacement || workByRule.get(replacement)?.effect !== work.effect) {
+    work.registry.unregister(work.effect);
+  }
+};
+
 /**
  * The `Busy` rule for a delayed action, built from its `PendingEffect`.
  *
@@ -37,21 +63,29 @@ export const delayedBusy = (
   pendingEffects: PendingEffectRegistry,
   ruleRegistry: RuleRegistry,
   turn: Turn
-): Busy =>
-  new BusyRule(
+): Busy => {
+  const busy = new BusyRule(
     // `>=`, not `===`. The original compared exactly, which means a unit whose
     // completion turn slips past — a turn skipped, or a save loaded on a later
     // turn — stays busy for ever with nothing to say why. `>=` cannot get
     // stuck, and on the turn it is due the two agree.
     new Criterion(
-      (): boolean => turn.value() >= Number(pendingEffect.data().endTurn)
+      (): boolean =>
+        workByRule.has(busy) &&
+        turn.value() >= Number(pendingEffect.data().endTurn)
     ),
     new Effect((): void => {
+      if (!workByRule.has(busy)) {
+        return;
+      }
+
       const performed: Action =
         typeof action === 'function' ? action() : action;
       const unit: Unit = performed.unit();
 
       unit.setActive();
+      // Clearing the rule on completion must leave the effect for discharge.
+      workByRule.delete(busy);
       unit.setBusy();
 
       // Discharging runs the handler the effect names, which is where the
@@ -66,5 +100,10 @@ export const delayedBusy = (
       ruleRegistry.process(Moved, unit, performed);
     })
   );
+
+  workByRule.set(busy, { effect: pendingEffect, registry: pendingEffects });
+
+  return busy;
+};
 
 export default delayedBusy;

@@ -10,6 +10,7 @@ const Created_1 = require("./Rules/Created");
 const Destroyed_1 = require("./Rules/Destroyed");
 const Transferred_1 = require("./Rules/Transferred");
 const UnitTrait_1 = require("./UnitTrait");
+const delayedBusy_1 = require("./delayedBusy");
 const traits_1 = require("./traits");
 const Visibility_1 = require("./Rules/Visibility");
 const Yield_1 = require("./Rules/Yield");
@@ -109,6 +110,9 @@ class Unit extends Buildable_1.Buildable {
         return this._busy;
     }
     setBusy(rule = null) {
+        if (this._busy && this._busy !== rule) {
+            (0, delayedBusy_1.cancelDelayedBusy)(this._busy, rule);
+        }
         this._busy = rule;
     }
     city() {
