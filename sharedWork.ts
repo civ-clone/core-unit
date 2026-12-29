@@ -15,13 +15,14 @@ import { workRate } from './workRate';
 //
 // Each worker's `PendingEffect` for the job counts the work it holds, beside the `endTurn` every delayed action has:
 //
-// - `work`: the turns' work done so far, its own and what it has taken over from others;
+// - `work`: the turns' work done so far: the job's, the same for everyone at it, or the part this worker holds, its own
+//   and what it has taken over from others (`WorkSharing#keepsWork`);
 // - `cost`: the work the job needs;
 // - `worked`: the last turn it worked, so that a turn's work is done once;
 // - `at`: the tile it's for.
 //
-// `endTurn` is the turn the job will be done if nothing changes, and is worked out again for everyone at the job as
-//  each of them works. A worker that is woken keeps its effect, as any delayed action's unit does, and the work in it
+// `endTurn` is the turn the job will be done if nothing changes, and is worked out again for everyone at the job each
+//  time one of them works, so one that leaves or dies shows in it from the next turn's work. A worker that is woken keeps its effect, as any delayed action's unit does, and the work in it
 //  is picked up when it next takes a job (`WorkSharing#keepsWork`).
 
 /** The registries and the turn a job is worked in. */
@@ -126,7 +127,7 @@ const stateOf = (
       };
 };
 
-// `state` works for a turn, taking over the work of whoever it takes it from. Returns whether the job is done.
+// `state` works for a turn, with what it has of the others' work. Returns whether the job is done.
 const workATurn = (
   state: WorkerState,
   states: WorkerState[],
@@ -137,6 +138,12 @@ const workATurn = (
   state.work += state.rate;
   state.worked = true;
 
+  if (sharing && !sharing.keepsWork) {
+    states.forEach((other: WorkerState): void => {
+      other.work = state.work;
+    });
+  }
+
   return state.work >= state.cost;
 };
 
@@ -145,14 +152,28 @@ const takeOver = (
   states: WorkerState[],
   sharing: WorkSharing | null
 ): void => {
+  if (!sharing) {
+    return;
+  }
+
+  if (!sharing.keepsWork) {
+    // Each has the job's work so far, all but one that has just come: the most any of them has, not the sum.
+    const done = Math.max(...states.map(({ work }: WorkerState) => work));
+
+    states.forEach((other: WorkerState): void => {
+      other.work = done;
+    });
+
+    return;
+  }
+
   const others = states.filter(
       (other: WorkerState): boolean => other !== state
     ),
-    taken =
-      sharing?.takesFrom(
-        state.unit,
-        others.map(({ unit }: WorkerState): Unit => unit)
-      ) ?? [];
+    taken = sharing.takesFrom(
+      state.unit,
+      others.map(({ unit }: WorkerState): Unit => unit)
+    );
 
   others
     .filter(({ unit }: WorkerState): boolean => taken.includes(unit))
@@ -315,6 +336,24 @@ export const releaseWorkers = (
 
   if (!sharing) {
     return;
+  }
+
+  const own = jobEffect(unit, pendingEffects);
+
+  if (own && !sharing.keepsWork) {
+    // The job's work is done with it: one that left it part-way has no start on the same job there another time.
+    pendingEffects
+      .getByHandler(own.handler())
+      .filter(
+        (effect: PendingEffect): boolean =>
+          effect !== own &&
+          countsWork(effect) &&
+          effect.data().at === tileKey(unit.tile()) &&
+          (effect.target() as Unit).player() === unit.player()
+      )
+      .forEach((effect: PendingEffect): void =>
+        pendingEffects.unregister(effect)
+      );
   }
 
   workersAt(unit, BusyRule, sharing)

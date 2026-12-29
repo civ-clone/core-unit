@@ -11,7 +11,7 @@ import Generator from '@civ-clone/core-world-generator/Generator';
 import Player from '@civ-clone/core-player/Player';
 import RuleRegistry from '@civ-clone/core-rule/RuleRegistry';
 import SharedJob from '../Rules/SharedJob';
-import SharedWork from '../Rules/SharedWork';
+import SharedWork, { WorkSharing } from '../Rules/SharedWork';
 import Terrain from '@civ-clone/core-terrain/Terrain';
 import Tile from '@civ-clone/core-world/Tile';
 import Turn from '@civ-clone/core-turn-based-game/Turn';
@@ -35,9 +35,10 @@ const handlers = new Map<typeof Busy, string>([
 
 class Team extends Unit {}
 
-type Mode = 'off' | 'all' | 'newest';
+// Whose the work is: the job's, or the worker's that holds it, taking over from all the others or the newest alone.
+type Mode = 'off' | 'job' | 'all' | 'newest';
 
-const setUp = (mode: Mode = 'all', keepsWork = false) => {
+const setUp = (mode: Mode = 'job') => {
   const busyRegistry = new BusyRegistry(),
     pendingEffects = new PendingEffectRegistry(),
     ruleRegistry = new RuleRegistry(),
@@ -68,12 +69,17 @@ const setUp = (mode: Mode = 'all', keepsWork = false) => {
   if (mode !== 'off') {
     ruleRegistry.register(
       new SharedWork(
-        new Effect(() => ({
-          keepsWork,
-          takesFrom: (unit: Unit, others: Unit[]): Unit[] =>
-            mode === 'all' ? others : others.slice(-1),
-          units,
-        }))
+        new Effect(
+          (): WorkSharing =>
+            mode === 'job'
+              ? { keepsWork: false, units }
+              : {
+                  keepsWork: true,
+                  takesFrom: (unit: Unit, others: Unit[]): Unit[] =>
+                    mode === 'all' ? others : others.slice(-1),
+                  units,
+                }
+        )
       )
     );
   }
@@ -191,7 +197,7 @@ describe('sharedWork', (): void => {
     expect(done.length).to.equal(2);
   });
 
-  (['all', 'newest'] as Mode[]).forEach((mode: Mode): void => {
+  (['job', 'all', 'newest'] as Mode[]).forEach((mode: Mode): void => {
     it(`should take one worker as long as ever (${mode})`, (): void => {
       [1, 2, 3, 4, 5, 10, 15].forEach((cost: number): void =>
         [Unit, Team].forEach((UnitType: typeof Unit): void => {
@@ -318,8 +324,8 @@ describe('sharedWork', (): void => {
     expect(finish()).to.equal(9);
   });
 
-  it('should have the worker that leaves take the work it holds', (): void => {
-    const { done, finish, nextTurn, order, there, worker } = setUp(),
+  it('should have the worker that leaves take the work it holds, where the work is its own', (): void => {
+    const { done, finish, nextTurn, order, there, worker } = setUp('all'),
       first = worker(),
       second = worker();
 
@@ -333,6 +339,136 @@ describe('sharedWork', (): void => {
 
     expect(finish()).to.equal(10);
     expect(done).to.deep.equal([['test:build', first]]);
+  });
+
+  // Alone, a job of 10 is done 9 turns after the order.
+  describe("a job's own work", (): void => {
+    const leaving: {
+      [how: string]: (unit: Unit, setting: ReturnType<typeof setUp>) => void;
+    } = {
+      'is sent elsewhere': (unit, { there }) => {
+        unit.setBusy();
+        unit.setTile(there);
+      },
+      'is woken': (unit) => unit.setBusy(),
+      'is given another job': (unit, { order }) => {
+        unit.setBusy();
+        order(unit, 20, Digging);
+      },
+      dies: (unit, { units }) => {
+        unit.setDestroyed();
+        units.unregister(unit);
+      },
+      'changes hands': (unit) => {
+        unit.setBusy();
+        unit.transfer(new Player());
+      },
+    };
+
+    Object.entries(leaving).forEach(([how, leave]): void => {
+      (['first', 'second'] as const).forEach((which): void =>
+        it(`should stay with whoever is still at it when the ${which} ${how}`, (): void => {
+          [1, 2, 3].forEach((helpedFor: number): void => {
+            const setting = setUp(),
+              { done, nextTurn, order, turn, worker } = setting,
+              first = worker(),
+              second = worker(),
+              stays = which === 'first' ? second : first;
+
+            order(first, 10);
+            order(second, 10);
+
+            for (let turns = 1; turns < helpedFor; turns++) {
+              nextTurn();
+            }
+
+            leave(which === 'first' ? first : second, setting);
+
+            while (
+              !done.some(([handler]) => handler === 'test:build') &&
+              turn.value() < 50
+            ) {
+              nextTurn();
+            }
+
+            // 2 a turn while helped, and 1 after.
+            expect(turn.value() - 1, `${helpedFor}`).to.equal(9 - helpedFor);
+            expect(turn.value() - 1).to.be.lessThan(9);
+            expect(done.filter(([handler]) => handler === 'test:build')).to.eql(
+              [['test:build', stays]]
+            );
+          });
+        })
+      );
+    });
+
+    it('should not be slower for a helper that comes and goes at any time', (): void => {
+      for (let joins = 0; joins < 9; joins++) {
+        for (let leaves = joins; leaves < 9; leaves++) {
+          const { done, nextTurn, order, turn, worker } = setUp(),
+            first = worker();
+
+          order(first, 10);
+
+          let helper: Unit | null = null;
+
+          for (let turns = 0; done.length === 0 && turns < 50; turns++) {
+            if (turns > 0) {
+              nextTurn();
+            }
+
+            if (turns === joins && done.length === 0) {
+              helper = worker();
+              order(helper, 10);
+            }
+
+            if (turns === leaves) {
+              helper?.setBusy();
+            }
+          }
+
+          expect(turn.value() - 1, `${joins}-${leaves}`).to.be.at.most(9);
+        }
+      }
+    });
+
+    it('should count once for one that leaves and comes back', (): void => {
+      const { done, nextTurn, order, turn, worker } = setUp(),
+        first = worker(),
+        second = worker();
+
+      order(first, 10);
+      order(second, 10);
+      second.setBusy();
+      nextTurn();
+      nextTurn();
+      // 4 done, 2 of them while it was away.
+      order(second, 10);
+
+      while (done.length === 0) {
+        nextTurn();
+      }
+
+      // 5 with its turn's, then 7, 9, 11.
+      expect(turn.value()).to.equal(6);
+    });
+
+    it('should give one that left no start on the same job there once it is done', (): void => {
+      const { done, finish, nextTurn, order, pendingEffects, worker } = setUp(),
+        first = worker(),
+        second = worker();
+
+      order(first, 10);
+      order(second, 10);
+      nextTurn();
+      second.setBusy();
+      finish();
+      expect(pendingEffects.entries()).to.deep.equal([]);
+
+      done.splice(0);
+      order(second, 10);
+      expect(finish()).to.equal(9);
+    });
   });
 
   it('should leave the others their own when a worker holding none leaves or dies', (): void => {
@@ -354,8 +490,8 @@ describe('sharedWork', (): void => {
     });
   });
 
-  it('should lose the work with the worker that held it, when it dies', (): void => {
-    const { done, finish, nextTurn, order, units, worker } = setUp(),
+  it('should lose the work with the worker that held it when it dies, where the work is its own', (): void => {
+    const { done, finish, nextTurn, order, units, worker } = setUp('all'),
       first = worker(),
       second = worker();
 
@@ -387,11 +523,8 @@ describe('sharedWork', (): void => {
   });
 
   it('should bring its work to another job only where the rule says so', (): void => {
-    const [kept, dropped] = [true, false].map((keepsWork: boolean): number => {
-      const { finish, nextTurn, order, there, worker } = setUp(
-          'all',
-          keepsWork
-        ),
+    const [kept, dropped] = (['all', 'job'] as Mode[]).map((mode): number => {
+      const { finish, nextTurn, order, there, worker } = setUp(mode),
         unit = worker();
 
       order(unit, 10);

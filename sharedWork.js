@@ -52,16 +52,31 @@ const stateOf = (unit, { cost, endTurn, work, worked }, sharedCost, { ruleRegist
             worked: Number(worked) >= turn.value(),
         };
 };
-// `state` works for a turn, taking over the work of whoever it takes it from. Returns whether the job is done.
+// `state` works for a turn, with what it has of the others' work. Returns whether the job is done.
 const workATurn = (state, states, sharing) => {
     takeOver(state, states, sharing);
     state.work += state.rate;
     state.worked = true;
+    if (sharing && !sharing.keepsWork) {
+        states.forEach((other) => {
+            other.work = state.work;
+        });
+    }
     return state.work >= state.cost;
 };
 const takeOver = (state, states, sharing) => {
-    var _a;
-    const others = states.filter((other) => other !== state), taken = (_a = sharing === null || sharing === void 0 ? void 0 : sharing.takesFrom(state.unit, others.map(({ unit }) => unit))) !== null && _a !== void 0 ? _a : [];
+    if (!sharing) {
+        return;
+    }
+    if (!sharing.keepsWork) {
+        // Each has the job's work so far, all but one that has just come: the most any of them has, not the sum.
+        const done = Math.max(...states.map(({ work }) => work));
+        states.forEach((other) => {
+            other.work = done;
+        });
+        return;
+    }
+    const others = states.filter((other) => other !== state), taken = sharing.takesFrom(state.unit, others.map(({ unit }) => unit));
     others
         .filter(({ unit }) => taken.includes(unit))
         .forEach((other) => {
@@ -168,6 +183,17 @@ const releaseWorkers = (unit, BusyRule, ready, { pendingEffects, ruleRegistry })
     const sharing = (0, exports.workSharing)(unit, BusyRule, ruleRegistry);
     if (!sharing) {
         return;
+    }
+    const own = jobEffect(unit, pendingEffects);
+    if (own && !sharing.keepsWork) {
+        // The job's work is done with it: one that left it part-way has no start on the same job there another time.
+        pendingEffects
+            .getByHandler(own.handler())
+            .filter((effect) => effect !== own &&
+            (0, exports.countsWork)(effect) &&
+            effect.data().at === (0, exports.tileKey)(unit.tile()) &&
+            effect.target().player() === unit.player())
+            .forEach((effect) => pendingEffects.unregister(effect));
     }
     workersAt(unit, BusyRule, sharing)
         .filter((worker) => worker !== unit)
