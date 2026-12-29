@@ -5,6 +5,8 @@ const core_pending_effect_1 = require("@civ-clone/core-pending-effect");
 const RuleRegistry_1 = require("@civ-clone/core-rule/RuleRegistry");
 const Turn_1 = require("@civ-clone/core-turn-based-game/Turn");
 const BusyRegistry_1 = require("./BusyRegistry");
+const Criterion_1 = require("@civ-clone/core-rule/Criterion");
+const Effect_1 = require("@civ-clone/core-rule/Effect");
 const delayedBusy_1 = require("./delayedBusy");
 class MissingPendingEffectError extends Error {
 }
@@ -55,6 +57,10 @@ const registerDelayedAction = ({ action, BusyRule, complete, handler }, pendingE
             .getByTarget(unit)
             .filter((candidate) => candidate.handler() === handler)
             .pop();
+        // A destroyed unit has nothing to finish. One whose job others finished could be saved so (0.1.41).
+        if (!pendingEffect && unit.destroyed()) {
+            return new BusyRule(new Criterion_1.default(() => false), new Effect_1.default(() => { }));
+        }
         if (!pendingEffect) {
             // The unit saved as busy with this action but the debt that says when it
             // finishes is missing, so there is no honest rule to build. Failing names

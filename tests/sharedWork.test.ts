@@ -490,6 +490,32 @@ describe('sharedWork', (): void => {
     });
   });
 
+  it('should leave none busy with the job once it is done, whether dead or taken elsewhere, so that a save of them loads', (): void => {
+    const leaving: ((unit: Unit, setting: ReturnType<typeof setUp>) => void)[] =
+      [
+        // As a game's rules destroy one: still registered, and still busy.
+        (unit) => unit.setDestroyed(),
+        (unit, { there }) => unit.setTile(there),
+      ];
+
+    leaving.forEach((leave): void => {
+      const setting = setUp(),
+        { finish, order, pendingEffects, units, worker } = setting,
+        first = worker(),
+        second = worker();
+
+      order(first, 10);
+      order(second, 10);
+      leave(second, setting);
+      finish();
+
+      expect(pendingEffects.entries()).to.deep.equal([]);
+      units.entries().forEach((unit: Unit): void => {
+        expect(unit.busy()).to.equal(null);
+      });
+    });
+  });
+
   it('should lose the work with the worker that held it when it dies, where the work is its own', (): void => {
     const { done, finish, nextTurn, order, units, worker } = setUp('all'),
       first = worker(),

@@ -185,16 +185,6 @@ const releaseWorkers = (unit, BusyRule, ready, { pendingEffects, ruleRegistry })
         return;
     }
     const own = jobEffect(unit, pendingEffects);
-    if (own && !sharing.keepsWork) {
-        // The job's work is done with it: one that left it part-way has no start on the same job there another time.
-        pendingEffects
-            .getByHandler(own.handler())
-            .filter((effect) => effect !== own &&
-            (0, exports.countsWork)(effect) &&
-            effect.data().at === (0, exports.tileKey)(unit.tile()) &&
-            effect.target().player() === unit.player())
-            .forEach((effect) => pendingEffects.unregister(effect));
-    }
     workersAt(unit, BusyRule, sharing)
         .filter((worker) => worker !== unit)
         .forEach((worker) => {
@@ -208,6 +198,25 @@ const releaseWorkers = (unit, BusyRule, ready, { pendingEffects, ruleRegistry })
             worker.moves().set(0);
         }
     });
+    if (own && !sharing.keepsWork) {
+        // The job's work is done with it: one that left it part-way has no start on the same job there another time.
+        pendingEffects
+            .getByHandler(own.handler())
+            .filter((effect) => effect !== own &&
+            (0, exports.countsWork)(effect) &&
+            effect.data().at === (0, exports.tileKey)(unit.tile()) &&
+            effect.target().player() === unit.player())
+            .forEach((effect) => {
+            const worker = effect.target();
+            // One that wasn't among the workers above, being dead, say, isn't left busy with a job it no longer owes: a
+            //  save of it couldn't be loaded.
+            if (worker.busy() instanceof BusyRule &&
+                jobEffect(worker, pendingEffects) === effect) {
+                worker.setBusy();
+            }
+            pendingEffects.unregister(effect);
+        });
+    }
 };
 exports.releaseWorkers = releaseWorkers;
 /**

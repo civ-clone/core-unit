@@ -18,6 +18,8 @@ import {
 } from './BusyRegistry';
 import { Action } from './Action';
 import Busy from './Rules/Busy';
+import Criterion from '@civ-clone/core-rule/Criterion';
+import Effect from '@civ-clone/core-rule/Effect';
 import Unit from './Unit';
 import { delayedBusy } from './delayedBusy';
 
@@ -132,6 +134,14 @@ export const registerDelayedAction = <A extends Action = Action>(
         (candidate: PendingEffect): boolean => candidate.handler() === handler
       )
       .pop();
+
+    // A destroyed unit has nothing to finish. One whose job others finished could be saved so (0.1.41).
+    if (!pendingEffect && unit.destroyed()) {
+      return new BusyRule(
+        new Criterion((): boolean => false),
+        new Effect((): void => {})
+      );
+    }
 
     if (!pendingEffect) {
       // The unit saved as busy with this action but the debt that says when it
