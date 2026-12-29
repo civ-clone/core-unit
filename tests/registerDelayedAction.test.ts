@@ -179,6 +179,25 @@ describe('registerDelayedAction', (): void => {
     expect(busyRegistry.rebuild('Working', unit)).to.be.instanceOf(Working);
   });
 
+  it('should load a destroyed unit that owes nothing for its work, which it never finishes', (): void => {
+    // As 0.1.41 could save one whose job others finished (civ-clone/web-renderer#1059).
+    const { busyRegistry, completed, loadingTurn, unit } = setUp();
+
+    unit.setDestroyed();
+
+    const busy = busyRegistry.rebuild('Working', unit, {
+      pendingEffects: new PendingEffectRegistry(),
+      turn: loadingTurn,
+    });
+
+    expect(busy).to.be.instanceOf(Working);
+
+    loadingTurn.set(100);
+
+    expect(busy.validate()).to.equal(false);
+    expect(completed).to.deep.equal([]);
+  });
+
   it('should be callable as `factory(unit)`, with no context at all', (): void => {
     // `BusyFactory` is exported, and its context is optional: a caller that
     // invokes a factory directly, rather than through `rebuild`, passes none.
