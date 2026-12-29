@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.unitYield = exports.applicableYieldRules = exports.Yield = exports.BaseYield = void 0;
+exports.unitYield = exports.baseYield = exports.applicableYieldRules = exports.Yield = exports.BaseYield = void 0;
 const Yields_1 = require("../Yields");
 const Criterion_1 = require("@civ-clone/core-rule/Criterion");
 const Effect_1 = require("@civ-clone/core-rule/Effect");
@@ -76,6 +76,53 @@ const typeYield = (rule, UnitType, YieldType) => {
     typeYields.set(rule, [UnitType, YieldType]);
     return rule;
 };
+// As `typeYields` and `plans`, for the `BaseYield` rules `unitYield` makes. Those are for one unit type exactly, not the
+//  types that extend it.
+const typeBaseYields = new WeakMap(), basePlans = new WeakMap();
+// The rules among `rules` that may apply to `UnitType` and a yield with `yieldPrototype`, in order: those `unitYield`
+//  made for them, and any it didn't make.
+const basePlanFor = (rules, UnitType, yieldPrototype) => {
+    let byUnit = basePlans.get(rules);
+    if (byUnit === undefined) {
+        byUnit = new Map();
+        basePlans.set(rules, byUnit);
+    }
+    let byYield = byUnit.get(UnitType);
+    if (byYield === undefined) {
+        byYield = new Map();
+        byUnit.set(UnitType, byYield);
+    }
+    let plan = byYield.get(yieldPrototype);
+    if (plan === undefined) {
+        plan = rules.filter((rule) => {
+            const types = typeBaseYields.get(rule);
+            return (types === undefined ||
+                (types[0] === UnitType && isInstance(yieldPrototype, types[1])));
+        });
+        byYield.set(yieldPrototype, plan);
+    }
+    return plan;
+};
+/**
+ * Sets `unitYield` to what `UnitType` has before anything modifies it, and returns it. This is
+ *  `ruleRegistry.process(BaseYield, UnitType, unitYield)`, except that the rules `unitYield` made for other types are
+ *  passed over once for each list of rules, not on every call: a veteran's bonus asks for its type's base value each
+ *  time its attack or defence is worked out (civ-clone/web-renderer#2044).
+ */
+const baseYield = (ruleRegistry, UnitType, unitYield) => {
+    basePlanFor(ruleRegistry.get(BaseYield), UnitType, Object.getPrototypeOf(unitYield))
+        // Every rule is checked before any is processed, as `RuleRegistry#process` does.
+        .filter((rule) => rule.validate(UnitType, unitYield))
+        .forEach((rule) => {
+        rule.process(UnitType, unitYield);
+    });
+    return unitYield;
+};
+exports.baseYield = baseYield;
+const typeBaseYield = (rule, UnitType, YieldType) => {
+    typeBaseYields.set(rule, [UnitType, YieldType]);
+    return rule;
+};
 const unitYield = (UnitType, attack = 1, defence = 1, movement = 1, visibility = 1) => [
     ...[
         [Yields_1.Attack, attack],
@@ -84,7 +131,7 @@ const unitYield = (UnitType, attack = 1, defence = 1, movement = 1, visibility =
         [Yields_1.Visibility, visibility],
     ].flatMap(([YieldType, value]) => [
         typeYield(new Yield(new Criterion_1.default((unit) => unit instanceof UnitType), new Criterion_1.default((unit, unitYield) => unitYield instanceof YieldType), new Effect_1.default((unit, unitYield) => unitYield.set(value))), UnitType, YieldType),
-        new BaseYield(new Criterion_1.default((BaseUnitType) => BaseUnitType === UnitType), new Criterion_1.default((BaseUnitType, unitYield) => unitYield instanceof YieldType), new Effect_1.default((BaseUnitType, unitYield) => unitYield.set(value))),
+        typeBaseYield(new BaseYield(new Criterion_1.default((BaseUnitType) => BaseUnitType === UnitType), new Criterion_1.default((BaseUnitType, unitYield) => unitYield instanceof YieldType), new Effect_1.default((BaseUnitType, unitYield) => unitYield.set(value))), UnitType, YieldType),
     ]),
 ];
 exports.unitYield = unitYield;

@@ -1,4 +1,5 @@
 import Rule from '@civ-clone/core-rule/Rule';
+import RuleRegistry from '@civ-clone/core-rule/RuleRegistry';
 import Unit from '../Unit';
 import YieldValue from '@civ-clone/core-yield/Yield';
 type BaseYieldArgs = [typeof Unit, YieldValue];
@@ -21,6 +22,17 @@ export declare const applicableYieldRules: (
   unit: Unit,
   unitYield: YieldValue
 ) => readonly Yield[];
+/**
+ * Sets `unitYield` to what `UnitType` has before anything modifies it, and returns it. This is
+ *  `ruleRegistry.process(BaseYield, UnitType, unitYield)`, except that the rules `unitYield` made for other types are
+ *  passed over once for each list of rules, not on every call: a veteran's bonus asks for its type's base value each
+ *  time its attack or defence is worked out (civ-clone/web-renderer#2044).
+ */
+export declare const baseYield: <T extends YieldValue>(
+  ruleRegistry: RuleRegistry,
+  UnitType: typeof Unit,
+  unitYield: T
+) => T;
 export declare const unitYield: (
   UnitType: typeof Unit,
   attack?: number,
