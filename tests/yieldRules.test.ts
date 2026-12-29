@@ -1,7 +1,9 @@
 import { Attack, Defence } from '../Yields';
 import {
+  BaseYield,
   Yield as YieldRule,
   applicableYieldRules,
+  baseYield,
   unitYield,
 } from '../Rules/Yield';
 import Criterion from '@civ-clone/core-rule/Criterion';
@@ -143,5 +145,79 @@ describe('applicableYieldRules (civ-clone/web-renderer#1123)', (): void => {
     ruleRegistry.unregister(...strong);
 
     expect(warrior.attack().value()).to.equal(2);
+  });
+});
+
+describe('baseYield (civ-clone/web-renderer#2044)', (): void => {
+  // The value every registered rule gives, as `RuleRegistry#process` walks them.
+  const byProcess = (
+    ruleRegistry: RuleRegistry,
+    Type: typeof Unit,
+    value: YieldValue
+  ) => {
+    ruleRegistry.process(BaseYield, Type, value);
+
+    return value.values();
+  };
+
+  it('should give what processing every rule gives, for each unit type and yield, with rules of any other kind among them', (): void => {
+    const ruleRegistry = new RuleRegistry();
+
+    let on = true;
+
+    ruleRegistry.register(
+      ...unitYield(Warrior, 1, 1),
+      new BaseYield(
+        new Criterion(
+          (Type: typeof Unit, value: YieldValue) =>
+            on && Type !== Archer && value instanceof Attack
+        ),
+        new Effect((Type: typeof Unit, value: YieldValue) =>
+          value.set(value.value() + 5)
+        )
+      ),
+      ...unitYield(Archer, 3, 2)
+    );
+
+    [true, false, true].forEach((state) => {
+      on = state;
+
+      // `Veteran` has no rules of its own: a base value is its exact type's, not the one it extends.
+      [Warrior, Veteran, Archer].forEach((Type) =>
+        [Attack, Defence].forEach((YieldType) =>
+          expect(
+            baseYield(ruleRegistry, Type, new YieldType()).values()
+          ).to.deep.equal(byProcess(ruleRegistry, Type, new YieldType()))
+        )
+      );
+    });
+
+    expect(baseYield(ruleRegistry, Archer, new Attack()).value()).to.equal(3);
+    expect(baseYield(ruleRegistry, Veteran, new Defence()).value()).to.equal(0);
+  });
+
+  it('should follow rules being added, switched off and on, and removed', (): void => {
+    const ruleRegistry = new RuleRegistry(),
+      rules = unitYield(Warrior, 2, 1),
+      attack = (): number =>
+        baseYield(ruleRegistry, Warrior, new Attack()).value(),
+      [base] = rules.filter(
+        (rule) =>
+          rule instanceof BaseYield && rule.validate(Warrior, new Attack())
+      ) as BaseYield[];
+
+    expect(attack()).to.equal(0);
+
+    ruleRegistry.register(...rules);
+    expect(attack()).to.equal(2);
+
+    base.disable();
+    expect(attack()).to.equal(0);
+
+    base.enable();
+    expect(attack()).to.equal(2);
+
+    ruleRegistry.unregister(base);
+    expect(attack()).to.equal(0);
   });
 });
