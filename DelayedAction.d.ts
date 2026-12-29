@@ -51,7 +51,17 @@ export declare class DelayedAction extends Action implements IDelayedAction {
    * `perform` (Pillage's target) finds it already discharged: neither happens
    * in the rule sets today, where only Civilization II's Engineers' jobs come
    * to 0.
+   *
+   * Where the rules have workers share this job's work (`SharedWork`), it is
+   * done in the turn everyone's work together comes to what is needed instead:
+   * see `sharedWork`.
    */
   perform(turns: number, handler: string, BusyRule?: typeof Busy): void;
+  /**
+   * `perform` for a job whose work is shared. `turns` is what is left once
+   * this turn's work is done, so the job needs that and a turn's work of this
+   * unit's.
+   */
+  private performShared;
 }
 export default DelayedAction;

@@ -4,6 +4,7 @@ exports.delayedBusy = void 0;
 const Criterion_1 = require("@civ-clone/core-rule/Criterion");
 const Effect_1 = require("@civ-clone/core-rule/Effect");
 const Moved_1 = require("./Rules/Moved");
+const sharedWork_1 = require("./sharedWork");
 /**
  * The `Busy` rule for a delayed action, built from its `PendingEffect`.
  *
@@ -22,13 +23,24 @@ const Moved_1 = require("./Rules/Moved");
  * and an `Action` is an entity: constructing it during the load takes the next
  * id from a counter `hydrate` has just restored, so saving the loaded game
  * again wrote a different file (civ-clone/web-renderer#245).
+ *
+ * Where the unit's work is counted (`sharedWork`), the rule runs every turn: the
+ * unit does the turn's work, and stays busy if that doesn't finish the job.
  */
 const delayedBusy = (BusyRule, action, pendingEffect, pendingEffects, ruleRegistry, turn) => new BusyRule(
 // `>=`, not `===`. The original compared exactly, which means a unit whose
 // completion turn slips past — a turn skipped, or a save loaded on a later
 // turn — stays busy for ever with nothing to say why. `>=` cannot get
 // stuck, and on the turn it is due the two agree.
-new Criterion_1.default(() => turn.value() >= Number(pendingEffect.data().endTurn)), new Effect_1.default(() => {
+new Criterion_1.default(() => (0, sharedWork_1.countsWork)(pendingEffect)
+    ? turn.value() > Number(pendingEffect.data().worked)
+    : turn.value() >= Number(pendingEffect.data().endTurn)), new Effect_1.default(() => {
+    const context = { pendingEffects, ruleRegistry, turn }, worker = pendingEffect.target();
+    if ((0, sharedWork_1.countsWork)(pendingEffect) &&
+        !(0, sharedWork_1.workOn)(worker, BusyRule, pendingEffect, context)) {
+        return;
+    }
+    (0, sharedWork_1.releaseWorkers)(worker, BusyRule, true, context);
     const performed = typeof action === 'function' ? action() : action;
     const unit = performed.unit();
     unit.setActive();

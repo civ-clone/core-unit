@@ -50,9 +50,11 @@ const registerDelayedAction = ({ action, BusyRule, complete, handler }, pendingE
         // game was booted at import: loaded into another `Game`, the effect is in
         // that game's registry and nowhere else (civ-clone/web-renderer#245).
         const { pendingEffects: loadingPendingEffects = pendingEffects, rules: loadingRules = ruleRegistry, turn: loadingTurn = turn, } = context !== null && context !== void 0 ? context : {};
-        const [pendingEffect] = loadingPendingEffects
+        // The latest: a unit woken and given the same work again still owes the first, which it no longer does.
+        const pendingEffect = loadingPendingEffects
             .getByTarget(unit)
-            .filter((candidate) => candidate.handler() === handler);
+            .filter((candidate) => candidate.handler() === handler)
+            .pop();
         if (!pendingEffect) {
             // The unit saved as busy with this action but the debt that says when it
             // finishes is missing, so there is no honest rule to build. Failing names
